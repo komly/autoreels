@@ -1,0 +1,149 @@
+// This is your Prisma schema file,
+// learn more about it in the docs: https://pris.ly/d/prisma-schema
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+model User {
+  id        String    @id @default(cuid())
+  clerkId   String    @unique
+  email     String    @unique
+  name      String?
+  imageUrl  String?
+  createdAt DateTime  @default(now())
+  updatedAt DateTime  @updatedAt
+  projects  Project[]
+}
+
+model Project {
+  id          String       @id @default(cuid())
+  userId      String
+  user        User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  title       String
+  theme       String
+  status      String       @default("draft") // draft, in_progress, completed
+  createdAt   DateTime     @default(now())
+  updatedAt   DateTime     @updatedAt
+  contentPlan ContentPlan?
+  scenarios   Scenario[]
+  finalVideos FinalVideo[]
+
+  @@index([userId])
+}
+
+model ContentPlan {
+  id          String   @id @default(cuid())
+  projectId   String   @unique
+  project     Project  @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  topics      Json // Array of 20 topics: [{id, title, description, selected}]
+  status      String   @default("pending") // pending, generating, completed, error
+  generatedAt DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+}
+
+model Scenario {
+  id              String        @id @default(cuid())
+  projectId       String
+  project         Project       @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  variantNumber   Int // 1-5
+  hook            String
+  sentences       Json // Array of 7 sentences: [{order, text}]
+  status          String        @default("generated") // generated, selected
+  isSelected      Boolean       @default(false)
+  createdAt       DateTime      @default(now())
+  updatedAt       DateTime      @updatedAt
+  scenes          Scene[]
+  audioTracks     AudioTrack[]
+
+  @@index([projectId])
+}
+
+model Scene {
+  id         String       @id @default(cuid())
+  scenarioId String
+  scenario   Scenario     @relation(fields: [scenarioId], references: [id], onDelete: Cascade)
+  order      Int // 0-6 (hook + 7 sentences)
+  text       String
+  status     String       @default("pending") // pending, generating_images, generating_video, completed, error
+  createdAt  DateTime     @default(now())
+  updatedAt  DateTime     @updatedAt
+  images     SceneImage[]
+  videos     SceneVideo[]
+
+  @@index([scenarioId])
+}
+
+model SceneImage {
+  id           String       @id @default(cuid())
+  sceneId      String
+  scene        Scene        @relation(fields: [sceneId], references: [id], onDelete: Cascade)
+  type         String // start, end
+  prompt       String
+  imageUrl     String?
+  replicateId  String?
+  status       String       @default("pending") // pending, generating, completed, error
+  errorMessage String?
+  createdAt    DateTime     @default(now())
+  updatedAt    DateTime     @updatedAt
+  startVideos  SceneVideo[] @relation("StartImage")
+  endVideos    SceneVideo[] @relation("EndImage")
+
+  @@index([sceneId])
+}
+
+model SceneVideo {
+  id           String      @id @default(cuid())
+  sceneId      String
+  scene        Scene       @relation(fields: [sceneId], references: [id], onDelete: Cascade)
+  startImageId String
+  startImage   SceneImage  @relation("StartImage", fields: [startImageId], references: [id])
+  endImageId   String
+  endImage     SceneImage  @relation("EndImage", fields: [endImageId], references: [id])
+  videoUrl     String?
+  replicateId  String?
+  status       String      @default("pending") // pending, generating, completed, error
+  duration     Float?
+  errorMessage String?
+  createdAt    DateTime    @default(now())
+  updatedAt    DateTime    @updatedAt
+
+  @@index([sceneId])
+}
+
+model AudioTrack {
+  id            String   @id @default(cuid())
+  scenarioId    String
+  scenario      Scenario @relation(fields: [scenarioId], references: [id], onDelete: Cascade)
+  text          String // Combined text from all scenes
+  audioUrl      String?
+  elevenLabsId  String?
+  voiceId       String   @default("21m00Tcm4TlvDq8ikWAM") // Default ElevenLabs voice
+  status        String   @default("pending") // pending, generating, completed, error
+  duration      Float?
+  errorMessage  String?
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  @@index([scenarioId])
+}
+
+model FinalVideo {
+  id             String   @id @default(cuid())
+  projectId      String
+  project        Project  @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  videoUrl       String?
+  status         String   @default("pending") // pending, rendering, completed, error
+  duration       Float?
+  renderSettings Json? // {transitions, effects, etc}
+  errorMessage   String?
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  @@index([projectId])
+}
